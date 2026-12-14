@@ -63,10 +63,10 @@ const FIGURE = (ox) => [
 const RUNNER = FIGURE(0.50);
 const SHADOW = FIGURE(0.26);
 
-function render(S, rounded = true) {
+function render(S, shape = 'rounded') {
   const px = new Uint8Array(S * S * 4);
   const skyIn = hex('#2b8fa3'), skyMid = hex('#0d4552'), skyOut = hex('#03141a');
-  const cornerR = rounded ? 0.176 : 0;
+  const cornerR = shape === 'rounded' ? 0.176 : 0;
   const ORB = { x: 0.76, y: 0.24, r: 0.065 };
   const GROUND_Y = 0.76;
 
@@ -80,7 +80,10 @@ function render(S, rounded = true) {
     for (let x = 0; x < S; x++) {
       const u = (x + 0.5) / S, v = (y + 0.5) / S;
       let r, g, b, a = 255;
-      if (cornerR) {
+      if (shape === 'circle') {
+        const dd = Math.hypot(u - 0.5, v - 0.5);
+        a = Math.max(0, Math.min(1, (0.5 - dd) * S + 0.5)) * 255;
+      } else if (cornerR) {
         const cx = Math.max(cornerR - u, u - (1 - cornerR), 0);
         const cy = Math.max(cornerR - v, v - (1 - cornerR), 0);
         const dd = Math.hypot(cx, cy) * S;
@@ -118,6 +121,13 @@ for (const s of [192, 512]) save(`www/icons/icon-${s}.png`, s, s, render(s));
 save('assets/icon.png', 1024, 1024, render(1024));
 save('assets/icon-foreground.png', 1024, 1024, render(1024));
 save('assets/icon-background.png', 1024, 1024, render(1024));
-save('assets/splash.png', 2732, 2732, render(2732, false));
-save('assets/splash-dark.png', 2732, 2732, render(2732, false));
+save('assets/splash.png', 2732, 2732, render(2732, 'square'));
+save('assets/splash-dark.png', 2732, 2732, render(2732, 'square'));
+
+// android mipmaps — replace the default capacitor launcher icons
+const DENSITIES = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+for (const [den, s] of Object.entries(DENSITIES)) {
+  save(`android/app/src/main/res/mipmap-${den}/ic_launcher.png`, s, s, render(s));
+  save(`android/app/src/main/res/mipmap-${den}/ic_launcher_round.png`, s, s, render(s, 'circle'));
+}
 console.log('done');
