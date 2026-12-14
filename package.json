@@ -1,0 +1,20 @@
+{
+  "name": "shadow-escape",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shadow Escape — outrun your own shadow. Silhouette endless runner.",
+  "scripts": {
+    "icons": "node tools/make-icons.mjs",
+    "cap:sync": "npx cap sync",
+    "apk": "cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "typescript": "^7.0.2"
+  }
+}

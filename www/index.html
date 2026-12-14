@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#02070a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Shadow Escape</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="rotate-hint">⟳ Rotate your device — Shadow Escape plays in landscape</div>
+
+  <!-- in-game HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-heart">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="#ff5d73" d="M12 21s-7.5-4.9-9.8-9.1C.6 8.6 2.6 5 6 5c2.1 0 3.6 1.2 4.3 2.4L12 9l1.7-1.6C14.4 6.2 15.9 5 18 5c3.4 0 5.4 3.6 3.8 6.9C19.5 16.1 12 21 12 21z"/></svg>
+        <div class="prox-bar"><i id="prox-fill"></i></div>
+      </div>
+      <div id="hud-dist" class="hud-dist">0 m</div>
+      <div class="hud-right">
+        <span class="orb-ico"></span><span id="hud-orbs" class="hud-orbs">0</span>
+        <button id="btn-pause" class="icon-btn" aria-label="Pause">&#10073;&#10073;</button>
+      </div>
+    </div>
+    <div id="tier-banner" class="tier-banner hidden">YOUR SHADOW GROWS HUNGRIER</div>
+  </div>
+
+  <!-- manual-mode controls -->
+  <div id="touch-ctl" class="hidden">
+    <div class="tc-left">
+      <button id="tc-l" class="tc-btn">◀</button>
+      <button id="tc-r" class="tc-btn">▶</button>
+    </div>
+    <div class="tc-right">
+      <button id="tc-slide" class="tc-btn">▼</button>
+      <button id="tc-jump" class="tc-btn tc-jump">▲</button>
+    </div>
+  </div>
+
+  <!-- title -->
+  <div id="screen-title" class="screen">
+    <div class="title-wrap">
+      <h1 class="shadow-title">SHADOW<br>ESCAPE</h1>
+      <p class="tagline">Outrun yourself</p>
+      <button id="btn-play" class="big-btn">RUN</button>
+      <button id="btn-how" class="ghost-btn">How to play</button>
+      <button id="btn-settings" class="ghost-btn">Settings</button>
+      <p class="footnote" id="title-best"></p>
+    </div>
+  </div>
+
+  <!-- how to play -->
+  <div id="screen-how" class="screen hidden">
+    <div class="panel">
+      <h2>How to play</h2>
+      <ul class="how-list">
+        <li><b>Tap &amp; hold</b> to jump — hold longer for a higher jump.</li>
+        <li><b>Swipe down</b> to slide under low ceilings.</li>
+        <li><b>Your shadow</b> retraces your every step, seconds behind you.</li>
+        <li>Every <b>30s it grows faster</b> — and learns to lunge.</li>
+        <li>Grab <b>dim orbs</b> (dark cores) to knock it back.</li>
+        <li>Avoid pits, spikes, saws. Survive as far as you can.</li>
+      </ul>
+      <button id="btn-how-back" class="big-btn">Got it</button>
+    </div>
+  </div>
+
+  <!-- settings -->
+  <div id="screen-settings" class="screen hidden">
+    <div class="panel">
+      <h2>Settings</h2>
+      <div class="set-row">
+        <span>Controls</span>
+        <div class="seg" id="seg-controls">
+          <button data-v="auto">Auto-run</button><button data-v="manual">Manual</button>
+        </div>
+      </div>
+      <div class="set-row"><span>Sound</span><button id="set-sound" class="tog"></button></div>
+      <div class="set-row"><span>Vibration</span><button id="set-vib" class="tog"></button></div>
+      <button id="btn-set-back" class="big-btn">Back</button>
+    </div>
+  </div>
+
+  <!-- pause -->
+  <div id="screen-pause" class="screen hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <button id="btn-resume" class="big-btn">Resume</button>
+      <button id="btn-p-restart" class="ghost-btn">Restart</button>
+      <button id="btn-p-settings" class="ghost-btn">Settings</button>
+      <button id="btn-p-menu" class="ghost-btn">Menu</button>
+    </div>
+  </div>
+
+  <!-- game over -->
+  <div id="screen-over" class="screen hidden">
+    <div class="panel">
+      <h2 id="over-title">CONSUMED</h2>
+      <p id="over-cause" class="over-cause"></p>
+      <div class="over-stats">
+        <div><b id="over-dist">0</b><span>m</span></div>
+        <div><b id="over-orbs">0</b><span>orbs</span></div>
+        <div><b id="over-time">0</b><span>s</span></div>
+      </div>
+      <p id="over-best" class="footnote"></p>
+      <button id="btn-retry" class="big-btn">Run again</button>
+      <button id="btn-over-menu" class="ghost-btn">Menu</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
