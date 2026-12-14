@@ -11,10 +11,16 @@ const canvas = $('c');
 // Virtual resolution: the view is always VH units tall (landscape-native);
 // visible width follows the device aspect. All gameplay uses these units.
 export const VH = 720;
-export const view = { w: 1280, h: VH, scale: 1, dpr: 1 };
+export const view = { w: 1280, h: VH, scale: 1, dpr: 1, dprCap: 2 };
+
+// Mobile/capacitor webviews start at lower backing resolution — flat
+// silhouettes don't need full devicePixelRatio and fill-rate is the #1 cost.
+// The auto-quality tuner below can step it down further (or you can raise it).
+const isMobile = 'ontouchstart' in window || location.protocol === 'capacitor:';
+view.dprCap = isMobile ? 1.5 : 2;
 
 function resize() {
-  view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  view.dpr = Math.min(window.devicePixelRatio || 1, view.dprCap);
   canvas.width = Math.round(innerWidth * view.dpr);
   canvas.height = Math.round(innerHeight * view.dpr);
   view.scale = canvas.height / VH;        // fit height
@@ -30,6 +36,8 @@ addEventListener('keydown', unlock);
 const renderer = new Renderer(canvas, view);
 const game = new Game(view);
 window.__game = game;   // dev/debug handle
+window.__view = view;
+window.__perf = () => ({ emaCost: +emaCost.toFixed(2), dpr: view.dpr, dprCap: view.dprCap, motes: renderer.moteCap, px: canvas.width + 'x' + canvas.height });
 store.load();
 input.mode = store.data.controls;
 
@@ -152,12 +160,17 @@ const STEP = 1 / 120;
 let last = performance.now();
 let acc = 0;
 
+// auto-quality: if sim+draw stays expensive, drop backing resolution and
+// particle counts until the frame budget is met. Silhouette art hides it well.
+let emaCost = 12, tuneT = 0;
+
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000;
   last = now;
   if (dt > 0.25) dt = 0.25;
   acc += dt;
+  const t0 = performance.now();
   while (acc >= STEP) { game.update(STEP); acc -= STEP; }
 
   if (input.pausePressed) {
@@ -172,6 +185,20 @@ function frame(now) {
   const s = game.scene();
   renderer.draw(s);
   if (game.screen === 'playing') { hud(s); heartbeat(s.prox, dt); }
+
+  // frame-cost EMA → degrade quality before the user feels lag
+  emaCost = emaCost * 0.92 + (performance.now() - t0) * 0.08;
+  tuneT += dt;
+  if (tuneT > 2.5) {
+    tuneT = 0;
+    if (emaCost > 20 && view.dprCap > 1) {
+      view.dprCap = Math.max(1, +(view.dprCap - 0.25).toFixed(2));
+      resize();
+    }
+    if (emaCost > 24 && renderer.moteCap > 24) {
+      renderer.moteCap = Math.max(24, renderer.moteCap - 14);
+    }
+  }
 }
 
 gotoTitle();

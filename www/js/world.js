@@ -110,7 +110,8 @@ export const world = {
   },
 
   chunksAround(x0, x1) {
-    const out = [];
+    const out = this._around || (this._around = []);
+    out.length = 0;
     for (let ci = Math.floor(x0 / CL) - 1; ci <= Math.floor(x1 / CL) + 1; ci++)
       out.push(this.chunk(ci));
     return out;
@@ -139,9 +140,11 @@ export const world = {
     return best;
   },
 
-  // hazards & pickups & visuals overlapping [x0,x1]
+  // hazards & pickups & visuals overlapping [x0,x1] — pooled, consume within
+  // the same call scope (update's `near` and scene()'s `world` never overlap)
   visible(x0, x1) {
-    const out = { grounds: [], plats: [], spikes: [], saws: [], ceils: [], orbs: [] };
+    const out = this._vis || (this._vis = { grounds: [], plats: [], spikes: [], saws: [], ceils: [], orbs: [] });
+    for (const k in out) out[k].length = 0;
     for (const ch of this.chunksAround(x0, x1)) {
       const ov = (a, b) => !(b < x0 || a > x1);
       for (const g of ch.grounds) if (ov(g.x0, g.x1)) out.grounds.push(g);

@@ -104,9 +104,26 @@ const LAYERS = [
   { par: 0.72, base: 606, amp: 26,  freq: 0.006,  ceil: false, feat: false, decor: true },
 ];
 
+/* ---------- pre-baked sprites (radial gradients are frame-killers on mobile) ---------- */
+function glowSprite(rgbStr = '255,255,255', midStop = 0.35, midA = 0.28) {
+  const g = document.createElement('canvas'); g.width = g.height = 128;
+  const c = g.getContext('2d');
+  const gr = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, `rgba(${rgbStr},1)`);
+  gr.addColorStop(midStop, `rgba(${rgbStr},${midA})`);
+  gr.addColorStop(1, `rgba(${rgbStr},0)`);
+  c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
+  return g;
+}
+
 export class Renderer {
   constructor(canvas, view) {
     this.cv = canvas; this.ctx = canvas.getContext('2d'); this.view = view;
+    this.moteCap = 80;                    // auto-quality can shrink this
+    this.frame = 0;
+    this.glow = glowSprite();             // white halo sprite
+    this.aura = glowSprite('0,0,0', 0.5, 0.85);  // black aura sprite
+    this._grads = {};                     // cached gradients keyed on palette
     // ambient dust motes + fireflies
     this.motes = Array.from({ length: 80 }, (_, i) => ({
       u: hash(i * 3 + 1), y: 80 + hash(i * 5 + 2) * 540, r: 0.8 + hash(i * 7 + 3) * 2.2,
@@ -132,6 +149,14 @@ export class Renderer {
     this._vig = g; this._vigW = W; this._vigH = H;
     return g;
   }
+
+  // gradient cached on a quantized key — palette blends rebuild only a few
+  // times per transition instead of every frame
+  grad(key, mk) {
+    if (this._grads[key] === undefined) this._grads[key] = mk();
+    return this._grads[key];
+  }
+  q(c) { return (c[0] >> 4) * 1000000 + (c[1] >> 4) * 1000 + (c[2] >> 4); }
 
   ridgeY(L, x) { return L.base + (fbm(x * L.freq, L.par * 1000) - 0.5) * 2 * L.amp; }
   ceilY(L, x) { return -30 + fbm(x * L.freq * 1.3, 555 + L.par * 1000) * 120; }
@@ -185,12 +210,11 @@ export class Renderer {
       c.beginPath(); c.moveTo(lx, -40);
       c.quadraticCurveTo(lx + 14, ly * 0.4, lx + Math.sin(t + ci) * 6, ly + bob);
       c.stroke();
-      // glow halo + core
-      const g = c.createRadialGradient(lx, ly + bob, 0, lx, ly + bob, R * 4.2);
-      g.addColorStop(0, rgba(pal.orb, 0.85)); g.addColorStop(0.35, rgba(pal.orb, 0.22));
-      g.addColorStop(1, rgba(pal.orb, 0));
-      c.fillStyle = g;
-      c.beginPath(); c.arc(lx, ly + bob, R * 4.2, 0, 7); c.fill();
+      // glow halo (sprite) + core
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.85;
+      const gr = R * 4.2;
+      c.drawImage(this.glow, lx - gr, ly + bob - gr, gr * 2, gr * 2);
+      c.restore();
       c.fillStyle = rgba(pal.orb, 0.95);
       c.beginPath(); c.arc(lx, ly + bob, R * 0.5, 0, 7); c.fill();
       // dangling wisp legs
@@ -209,18 +233,21 @@ export class Renderer {
     c.setTransform(v.scale, 0, 0, v.scale, 0, 0);
     if (s.shake > 0.4) c.translate((Math.random() - 0.5) * s.shake, (Math.random() - 0.5) * s.shake);
 
-    // ---- sky ----
-    const sg = c.createLinearGradient(0, 0, 0, H);
-    sg.addColorStop(0, rgb(pal.sky[0])); sg.addColorStop(0.55, rgb(pal.sky[1])); sg.addColorStop(1, rgb(pal.sky[2]));
-    c.fillStyle = sg; c.fillRect(0, 0, W, H);
+    // ---- sky (gradient cached on quantized palette) ----
+    const sky = this.grad('sky' + this.q(pal.sky[0]) + '_' + this.q(pal.sky[1]) + '_' + this.q(pal.sky[2]), () => {
+      const g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, rgb(pal.sky[0])); g.addColorStop(0.55, rgb(pal.sky[1])); g.addColorStop(1, rgb(pal.sky[2]));
+      return g;
+    });
+    c.fillStyle = sky; c.fillRect(0, 0, W, H);
 
-    // ---- moon — effectively infinite distance; gentle sway only ----
+    // ---- moon — sprite halo (one drawImage, no per-frame gradient) ----
     const mx = W * 0.70 + Math.sin(s.t * 0.05) * 10;
     const my = H * 0.3 + Math.sin(s.t * 0.037) * 6, mr = H * 0.19 * pal.moonScale;
     c.save(); c.globalCompositeOperation = 'lighter';
-    const mg = c.createRadialGradient(mx, my, 0, mx, my, mr * 3.2);
-    mg.addColorStop(0, rgba(pal.moon, 0.38)); mg.addColorStop(0.28, rgba(pal.moon, 0.13)); mg.addColorStop(1, rgba(pal.moon, 0));
-    c.fillStyle = mg; c.fillRect(mx - mr * 3.4, my - mr * 3.4, mr * 6.8, mr * 6.8);
+    c.globalAlpha = 0.9;
+    c.drawImage(this.glow, mx - mr * 3.4, my - mr * 3.4, mr * 6.8, mr * 6.8);
+    c.globalAlpha = 1;
     c.fillStyle = rgba(pal.moon, 0.82);
     c.beginPath(); c.arc(mx, my, mr * 0.9, 0, 7); c.fill();
     c.restore();
@@ -235,11 +262,14 @@ export class Renderer {
       if (L.ceil) this.fillRidge(c, L, lx, lx + W, H, true);
       if (L.feat) this.layerFeatures(c, L, li, lx, lx + W, pal, s.t);
       c.restore();
-      // fog between layers
+      // fog between layers (cached)
       const fogY = 300 + li * 90;
-      const fg = c.createLinearGradient(0, fogY, 0, H);
-      fg.addColorStop(0, rgba(pal.fog, 0)); fg.addColorStop(0.5, rgba(pal.fog, 0.10 + li * 0.02));
-      fg.addColorStop(1, rgba(pal.fog, 0.16 + li * 0.03));
+      const fg = this.grad('fog' + li + '_' + this.q(pal.fog), () => {
+        const g = c.createLinearGradient(0, fogY, 0, H);
+        g.addColorStop(0, rgba(pal.fog, 0)); g.addColorStop(0.5, rgba(pal.fog, 0.10 + li * 0.02));
+        g.addColorStop(1, rgba(pal.fog, 0.16 + li * 0.03));
+        return g;
+      });
       c.fillStyle = fg; c.fillRect(0, fogY, W, H - fogY);
       // lamps live in their own pass so the tendrils stay dark over the glow
       if (L.feat) {
@@ -320,10 +350,10 @@ export class Renderer {
       c.save(); c.globalCompositeOperation = 'lighter';
       for (const o of s.world.orbs) {
         const pulse = 1 + Math.sin(s.t * 4 + o.x) * 0.15;
-        const R = o.dim ? 34 : 26;
-        const g = c.createRadialGradient(o.x, o.y, 0, o.x, o.y, R * pulse);
-        g.addColorStop(0, rgba(pal.orb, o.dim ? 0.55 : 0.9)); g.addColorStop(0.4, rgba(pal.orb, 0.3)); g.addColorStop(1, rgba(pal.orb, 0));
-        c.fillStyle = g; c.beginPath(); c.arc(o.x, o.y, R * pulse, 0, 7); c.fill();
+        const R = (o.dim ? 34 : 26) * pulse;
+        c.globalAlpha = o.dim ? 0.6 : 0.9;
+        c.drawImage(this.glow, o.x - R, o.y - R, R * 2, R * 2);
+        c.globalAlpha = 1;
         if (o.dim) {
           // dark core eating the light, bright rim — the anti-orb
           c.fillStyle = '#000'; c.beginPath(); c.arc(o.x, o.y, 8.5 * pulse, 0, 7); c.fill();
@@ -357,11 +387,8 @@ export class Renderer {
           c.stroke();
         }
       }
-      // dark aura hugging the figure
-      const ag = c.createRadialGradient(s.shadow.x, s.shadow.y - 55, 4, s.shadow.x, s.shadow.y - 55, 90);
-      ag.addColorStop(0, 'rgba(0,0,0,0.85)'); ag.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = ag;
-      c.beginPath(); c.arc(s.shadow.x, s.shadow.y - 55, 90, 0, 7); c.fill();
+      // dark aura hugging the figure (black sprite)
+      c.drawImage(this.aura, s.shadow.x - 90, s.shadow.y - 55 - 90, 180, 180);
 
       drawFigure(c, {
         x: s.shadow.x, y: s.shadow.y, phase: s.shadow.runPhase,
@@ -380,13 +407,12 @@ export class Renderer {
     });
     c.restore();
 
-    // ---- shadow-engulf: the dark swallows you ----
+    // ---- shadow-engulf: the dark swallows you (aura sprite, scales soft) ----
     if (s.player.dead && s.cause === 'shadow') {
-      const r = (s.deathT || 0) * 900;
-      const g = c.createRadialGradient(s.player.x - s.cam.x, s.player.y - 55, 0, s.player.x - s.cam.x, s.player.y - 55, Math.max(r, 1));
-      g.addColorStop(0, 'rgba(0,0,0,0.95)'); g.addColorStop(0.75, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g;
-      c.beginPath(); c.arc(s.player.x - s.cam.x, s.player.y - 55, Math.max(r, 1), 0, 7); c.fill();
+      const r = Math.max((s.deathT || 0) * 900, 1);
+      c.globalAlpha = Math.min(1, (s.deathT || 0) * 4);
+      c.drawImage(this.aura, s.player.x - s.cam.x - r, s.player.y - 55 - r, r * 2, r * 2);
+      c.globalAlpha = 1;
     }
 
     // ---- foreground sweep — out-of-focus black shapes in front of the camera ----
@@ -427,9 +453,12 @@ export class Renderer {
       }
     }
 
-    // ---- particles ----
+    // ---- particles (capped by auto-quality; fireflies use glow sprite) ----
     const SPAN = W + 320;
-    for (const m of this.motes) {
+    const nMotes = Math.min(this.motes.length, this.moteCap);
+    c.globalCompositeOperation = 'lighter';
+    for (let mi = 0; mi < nMotes; mi++) {
+      const m = this.motes[mi];
       const span = SPAN;
       let sx = (m.u * span + s.t * m.drift - s.cam.x * m.par) % span;
       if (sx < 0) sx += span;
@@ -437,31 +466,40 @@ export class Renderer {
       const sy = m.y + Math.sin(s.t * 0.7 + m.tw) * 14;
       const tw = 0.5 + 0.5 * Math.sin(s.t * 2.2 + m.tw * 3);
       if (m.fly) {
-        c.save(); c.globalCompositeOperation = 'lighter';
-        const g = c.createRadialGradient(sx, sy, 0, sx, sy, m.r * 6);
-        g.addColorStop(0, rgba(pal.orb, 0.75 * tw)); g.addColorStop(1, rgba(pal.orb, 0));
-        c.fillStyle = g; c.beginPath(); c.arc(sx, sy, m.r * 6, 0, 7); c.fill();
-        c.restore();
+        const fr = m.r * 6;
+        c.globalAlpha = 0.75 * tw;
+        c.drawImage(this.glow, sx - fr, sy - fr, fr * 2, fr * 2);
       } else {
+        c.globalCompositeOperation = 'source-over';
         c.fillStyle = rgba(pal.orb, 0.16 + 0.22 * tw);
         c.beginPath(); c.arc(sx, sy, m.r, 0, 7); c.fill();
+        c.globalCompositeOperation = 'lighter';
       }
     }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
 
-    // ---- proximity pulse — red bleed at the edges when the shadow is near ----
+    // ---- proximity pulse — red bleed at the edges (cached ring, alpha varies) ----
     if (s.prox > 0.6) {
       const a = (s.prox - 0.6) / 0.4 * (0.20 + 0.10 * Math.sin(s.t * 9));
-      const pg = c.createRadialGradient(W / 2, H * 0.5, H * 0.3, W / 2, H * 0.5, H * 0.9);
-      pg.addColorStop(0, 'rgba(120,0,10,0)'); pg.addColorStop(1, `rgba(140,4,20,${a})`);
+      const pg = this.grad('prox', () => {
+        const g = c.createRadialGradient(W / 2, H * 0.5, H * 0.3, W / 2, H * 0.5, H * 0.9);
+        g.addColorStop(0, 'rgba(120,0,10,0)'); g.addColorStop(1, 'rgba(140,4,20,1)');
+        return g;
+      });
+      c.globalAlpha = a;
       c.fillStyle = pg; c.fillRect(0, 0, W, H);
+      c.globalAlpha = 1;
     }
 
-    // ---- vignette + grain ----
+    // ---- vignette + grain (plain composite, every 2nd frame) ----
     c.fillStyle = this.vignette(W, H); c.fillRect(0, 0, W, H);
-    c.save(); c.globalAlpha = 0.045; c.globalCompositeOperation = 'overlay';
-    const go = (s.t * 31) % 128;
-    c.translate(-go, -(s.t * 17) % 128);
-    c.fillStyle = this.grainPat; c.fillRect(0, 0, W + 128, H + 128);
-    c.restore();
+    if ((this.frame & 1) === 0) {
+      c.save(); c.globalAlpha = 0.09;
+      const go = (s.t * 31) % 128;
+      c.translate(-go, -(s.t * 17) % 128);
+      c.fillStyle = this.grainPat; c.fillRect(0, 0, W + 128, H + 128);
+      c.restore();
+    }
+    this.frame = (this.frame + 1) | 0;
   }
 }
